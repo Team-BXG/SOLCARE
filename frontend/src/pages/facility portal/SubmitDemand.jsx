@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   Save,
   Plus,
+  Minus,
   Trash2,
   Edit2,
   CheckCircle2,
@@ -21,6 +22,8 @@ import {
   Shield,
   UploadCloud,
   FileCheck2,
+  Search,
+  ListChecks,
 } from 'lucide-react';
 
 export default function SubmitDemand({ onNavigate, onDemandSubmitted }) {
@@ -141,6 +144,8 @@ export default function SubmitDemand({ onNavigate, onDemandSubmitted }) {
   // Modal / form state for adding/editing existing equipment
   const [showEquipModal, setShowEquipModal] = useState(false);
   const [editingEquipId, setEditingEquipId] = useState(null);
+  const [equipCatalogSearch, setEquipCatalogSearch] = useState('');
+  const [equipCatalogCategory, setEquipCatalogCategory] = useState('All');
   const [equipForm, setEquipForm] = useState({
     category: 'Medical Cold Chain',
     name: 'Vaccine Refrigerator (ILR)',
@@ -250,6 +255,99 @@ export default function SubmitDemand({ onNavigate, onDemandSubmitted }) {
     additionalEquipment: hasAdditionalNeeded === 'Yes' ? additionalEquipment : [],
   });
 
+  const totalConnectedWatts = existingEquipment.reduce(
+    (sum, eq) => sum + (Number(eq.quantity) || 0) * (Number(eq.watts) || 0),
+    0
+  );
+
+  const filteredCatalog = equipmentCatalog.filter((item) => {
+    const matchesCat = equipCatalogCategory === 'All' || item.category === equipCatalogCategory;
+    const q = equipCatalogSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      item.name.toLowerCase().includes(q) ||
+      item.category.toLowerCase().includes(q);
+    return matchesCat && matchesSearch;
+  });
+
+  // Inline live recorder updates for existing equipment
+  const handleInlineEquipChange = (id, field, value) => {
+    setExistingEquipment((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
+    );
+  };
+
+  const handleNormalizeNumericEquip = (id, field, minVal = 1, maxVal = null) => {
+    setExistingEquipment((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        let parsed = Number(item[field]);
+        if (Number.isNaN(parsed) || parsed < minVal) parsed = minVal;
+        if (maxVal !== null && parsed > maxVal) parsed = maxVal;
+        return { ...item, [field]: parsed };
+      })
+    );
+  };
+
+  const handleStepEquipQty = (id, delta) => {
+    setExistingEquipment((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        const nextQty = Math.max(1, (Number(item.quantity) || 1) + delta);
+        return { ...item, quantity: nextQty };
+      })
+    );
+  };
+
+  const handleCatalogAddOrIncrement = (catItem) => {
+    setExistingEquipment((prev) => {
+      const existing = prev.find(
+        (eq) => eq.name.toLowerCase() === catItem.name.toLowerCase()
+      );
+      if (existing) {
+        return prev.map((eq) =>
+          eq.id === existing.id
+            ? { ...eq, quantity: (Number(eq.quantity) || 1) + 1 }
+            : eq
+        );
+      }
+      return [
+        ...prev,
+        {
+          id: `eq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          category: catItem.category,
+          name: catItem.name,
+          quantity: 1,
+          watts: catItem.defaultWatts,
+          hoursPerDay: catItem.typicalHours,
+          isWorking: 'Yes',
+          isCareImportant: catItem.priority === 'Critical' ? 'Yes' : 'No',
+          usageTime: catItem.typicalHours >= 20 ? 'Day and Night' : 'Day only',
+          modelNumber: '',
+          priority: catItem.priority,
+          photoName: '',
+        },
+      ];
+    });
+  };
+
+  const handleCatalogDecrement = (catName) => {
+    setExistingEquipment((prev) => {
+      const existing = prev.find(
+        (eq) => eq.name.toLowerCase() === catName.toLowerCase()
+      );
+      if (!existing) return prev;
+      if ((Number(existing.quantity) || 1) <= 1) {
+        return prev.filter((eq) => eq.id !== existing.id);
+      }
+      return prev.map((eq) =>
+        eq.id === existing.id
+          ? { ...eq, quantity: (Number(eq.quantity) || 1) - 1 }
+          : eq
+      );
+    });
+  };
+
   // Handlers for equipment registration
   const handleOpenAddEquip = () => {
     setEditingEquipId(null);
@@ -347,6 +445,8 @@ export default function SubmitDemand({ onNavigate, onDemandSubmitted }) {
       onDemandSubmitted({
         facilityInfo,
         calculated,
+        existingEquipment,
+        additionalEquipment: hasAdditionalNeeded === 'Yes' ? additionalEquipment : [],
         submittedAt: new Date().toISOString(),
       });
     }
@@ -1009,35 +1109,47 @@ export default function SubmitDemand({ onNavigate, onDemandSubmitted }) {
       {/* ========================================================================= */}
       {currentStep === 3 && (
         <section className="portal-panel-card" style={{ marginTop: 20 }}>
-          <div className="panel-sub-label">STEP 3 OF 7 · MOST IMPORTANT</div>
+          <div className="panel-sub-label">STEP 3 OF 7 · EQUIPMENT INVENTORY & LIVE RECORDER</div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
             <div>
               <h2 className="panel-main-title">Register Existing Equipment</h2>
-              <p className="panel-description">
-                Add each type of electrical equipment currently available in your facility. You do not need to calculate consumption—SOLCARE estimates it automatically.
+              <p className="panel-description" style={{ marginBottom: 0 }}>
+                Select equipment from the standard facility list on the left or click Add Equipment for custom items. Adjust quantity, wattage, hours, or status directly in the recorder—totals update live.
               </p>
             </div>
             <button
               type="button"
               className="btn-primary"
               onClick={handleOpenAddEquip}
-              style={{ display: 'flex', alignItems: 'center', gap: 6 }}
             >
               <Plus size={16} />
               <span>Add Equipment</span>
             </button>
           </div>
 
-          {/* Quick Metrics Bar from existing inventory */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, margin: '20px 0' }}>
+          {/* Live Energy Recorder Metrics Strip */}
+          <div className="equip-metrics-strip">
             <div style={{ padding: 14, background: '#f8fafc', borderRadius: 12, border: '1px solid #e2e8f0' }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>REGISTERED UNITS</div>
               <div style={{ fontSize: 24, fontWeight: 800, color: '#0f172a' }}>{calculated.totalExistingCount}</div>
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{existingEquipment.length} equipment types</div>
+            </div>
+            <div style={{ padding: 14, background: '#f8fafc', borderRadius: 12, border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>TOTAL CONNECTED POWER</div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#155dfc' }}>
+                {totalConnectedWatts.toLocaleString()} W
+              </div>
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                {(totalConnectedWatts / 1000).toFixed(2)} kW nameplate sum
+              </div>
             </div>
             <div style={{ padding: 14, background: '#f8fafc', borderRadius: 12, border: '1px solid #e2e8f0' }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>ESTIMATED DAILY CONSUMPTION</div>
-              <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--brand-primary, #00a884)' }}>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#059669' }}>
                 {calculated.dailyKWh} kWh/day
+              </div>
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                Critical load: {calculated.criticalKWh} kWh/day
               </div>
             </div>
             <div style={{ padding: 14, background: '#f8fafc', borderRadius: 12, border: '1px solid #e2e8f0' }}>
@@ -1045,72 +1157,407 @@ export default function SubmitDemand({ onNavigate, onDemandSubmitted }) {
               <div style={{ fontSize: 24, fontWeight: 800, color: '#d97706' }}>
                 {calculated.peakLoadKW} kW
               </div>
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                Suggested PV: ~{calculated.suggestedKwp} kWp
+              </div>
             </div>
           </div>
 
-          {/* Equipment Inventory Summary Table (Matching Step 3.C) */}
-          <div className="portal-table-container">
-            <table className="portal-data-table">
-              <thead>
-                <tr>
-                  <th>EQUIPMENT NAME</th>
-                  <th>CATEGORY</th>
-                  <th>QUANTITY</th>
-                  <th>POWER RATING</th>
-                  <th>DAILY USAGE</th>
-                  <th>PRIORITY</th>
-                  <th>STATUS</th>
-                  <th>ACTIONS</th>
-                </tr>
-              </thead>
-              <tbody>
-                {existingEquipment.map((eq) => (
-                  <tr key={eq.id}>
-                    <td>
-                      <div style={{ fontWeight: 700, color: '#0f172a' }}>{eq.name}</div>
-                      {eq.modelNumber && (
-                        <div style={{ fontSize: 11, color: '#64748b' }}>Model: {eq.modelNumber}</div>
-                      )}
-                    </td>
-                    <td>{eq.category}</td>
-                    <td style={{ fontWeight: 600 }}>{eq.quantity}</td>
-                    <td>{eq.watts} W</td>
-                    <td>{eq.hoursPerDay} hrs ({eq.usageTime})</td>
-                    <td>
-                      <span className={`badge-status ${eq.priority === 'Critical' ? 'verified' : eq.priority === 'Essential' ? 'assessed' : 'open'}`}>
-                        {eq.priority}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`badge-status ${eq.isWorking === 'Yes' ? 'completed' : 'progress'}`}>
-                        {eq.isWorking === 'Yes' ? 'Working' : 'Needs Repair'}
-                      </span>
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <button
-                          type="button"
-                          className="table-action-btn"
-                          title="Edit Equipment"
-                          onClick={() => handleEditEquip(eq)}
-                        >
-                          <Edit2 size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          className="table-action-btn"
-                          title="Delete Equipment"
-                          onClick={() => handleDeleteEquip(eq.id)}
-                          style={{ color: '#ef4444' }}
-                        >
-                          <Trash2 size={14} />
-                        </button>
+          {/* Two-Column Split: Standard Equipment List beside Live Recorded Equipment */}
+          <div className="equip-split-workspace">
+            {/* LEFT PANEL: Standard Equipment Quick-Select List */}
+            <div className="equip-catalog-panel">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <ListChecks size={18} color="#155dfc" />
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a' }}>Standard Equipment List</div>
+                    <div style={{ fontSize: 11, color: '#64748b' }}>Click + Add to include in facility recorder</div>
+                  </div>
+                </div>
+                <span className="badge-status open">{filteredCatalog.length} items</span>
+              </div>
+
+              {/* Search & Category Filter */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
+                <div className="search-input-box" style={{ background: '#ffffff', minWidth: 0 }}>
+                  <Search size={14} color="#94a3b8" />
+                  <input
+                    type="text"
+                    placeholder="Search equipment (e.g. Vaccine, Microscope, LED)..."
+                    value={equipCatalogSearch}
+                    onChange={(e) => setEquipCatalogSearch(e.target.value)}
+                  />
+                </div>
+                <select
+                  className="equip-compact-select"
+                  value={equipCatalogCategory}
+                  onChange={(e) => setEquipCatalogCategory(e.target.value)}
+                >
+                  <option value="All">All Equipment Categories ({equipmentCatalog.length})</option>
+                  {equipmentCategories.map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Scrollable List of Equipment */}
+              <div className="equip-catalog-list">
+                {filteredCatalog.length === 0 ? (
+                  <div style={{ padding: 20, textAlign: 'center', color: '#64748b', fontSize: 12, background: '#ffffff', borderRadius: 12, border: '1px dashed #cbd5e1' }}>
+                    No matching catalog equipment. Use <strong>Add Equipment</strong> to register a custom item.
+                  </div>
+                ) : (
+                  filteredCatalog.map((catItem) => {
+                    const matched = existingEquipment.find(
+                      (eq) => eq.name.toLowerCase() === catItem.name.toLowerCase()
+                    );
+                    return (
+                      <div
+                        key={catItem.name}
+                        className={`equip-catalog-item ${matched ? 'added' : ''}`}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', lineHeight: 1.3 }}>
+                            {catItem.name}
+                          </div>
+                          <div style={{ fontSize: 11, color: '#64748b', marginTop: 2, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                            <span>{catItem.category}</span>
+                            <span>•</span>
+                            <strong style={{ color: '#334155' }}>{catItem.defaultWatts} W</strong>
+                            <span>•</span>
+                            <span>{catItem.typicalHours}h/day</span>
+                          </div>
+                        </div>
+
+                        {matched ? (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                            <button
+                              type="button"
+                              onClick={() => handleCatalogDecrement(catItem.name)}
+                              title="Decrease or remove"
+                              style={{
+                                width: 26,
+                                height: 26,
+                                borderRadius: 6,
+                                background: '#ffffff',
+                                border: '1px solid #93c5fd',
+                                color: '#1d4ed8',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontWeight: 700,
+                              }}
+                            >
+                              <Minus size={12} />
+                            </button>
+                            <span
+                              style={{
+                                minWidth: 26,
+                                textAlign: 'center',
+                                fontSize: 12,
+                                fontWeight: 800,
+                                color: '#1d4ed8',
+                              }}
+                            >
+                              {matched.quantity || 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleCatalogAddOrIncrement(catItem)}
+                              title="Add 1 more unit"
+                              style={{
+                                width: 26,
+                                height: 26,
+                                borderRadius: 6,
+                                background: '#155dfc',
+                                color: '#ffffff',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontWeight: 700,
+                              }}
+                            >
+                              <Plus size={12} />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleCatalogAddOrIncrement(catItem)}
+                            style={{
+                              padding: '5px 10px',
+                              borderRadius: 8,
+                              background: '#eff6ff',
+                              color: '#155dfc',
+                              border: '1px solid #bfdbfe',
+                              fontSize: 12,
+                              fontWeight: 700,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              flexShrink: 0,
+                            }}
+                          >
+                            <Plus size={13} />
+                            <span>Add</span>
+                          </button>
+                        )}
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* RIGHT PANEL: Recorded Equipment List (Live Inline Editable Recorder) */}
+            <div className="equip-recorder-panel">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a' }}>
+                    Recorded Facility Equipment ({existingEquipment.length} types · {calculated.totalExistingCount} units)
+                  </div>
+                  <div style={{ fontSize: 11, color: '#64748b' }}>
+                    Edit unit count, power (W), daily hours, priority, or condition directly below
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleOpenAddEquip}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 8,
+                    background: '#ffffff',
+                    color: '#155dfc',
+                    border: '1px solid #bfdbfe',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                >
+                  <Plus size={14} />
+                  <span>Custom Equipment</span>
+                </button>
+              </div>
+
+              {existingEquipment.length === 0 ? (
+                <div style={{ padding: '36px 20px', textAlign: 'center', background: '#ffffff', borderRadius: 14, border: '1px dashed #cbd5e1' }}>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>
+                    No equipment recorded yet
+                  </div>
+                  <p style={{ fontSize: 12, color: '#64748b', marginBottom: 14 }}>
+                    Select items from the Standard Equipment List on the left or add custom equipment.
+                  </p>
+                  <button type="button" className="btn-primary" onClick={handleOpenAddEquip}>
+                    <Plus size={15} />
+                    <span>Add Equipment</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="equip-recorder-list">
+                  {existingEquipment.map((eq) => {
+                    const lineQty = Number(eq.quantity) || 0;
+                    const lineWatts = Number(eq.watts) || 0;
+                    const lineHours = Number(eq.hoursPerDay) || 0;
+                    const lineTotalWatts = lineQty * lineWatts;
+                    const lineKWh = (lineTotalWatts * lineHours) / 1000;
+
+                    return (
+                      <div key={eq.id} className="equip-recorder-card">
+                        {/* Card Top: Name, Category, Live Energy Readout & Modal/Delete Actions */}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <span style={{ fontSize: 14, fontWeight: 800, color: '#0f172a' }}>{eq.name}</span>
+                              <span style={{ fontSize: 11, fontWeight: 600, color: '#475569', background: '#f1f5f9', padding: '2px 8px', borderRadius: 12 }}>
+                                {eq.category}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: 11, color: '#64748b', marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                              <span>
+                                Connected: <strong style={{ color: '#155dfc' }}>{lineTotalWatts.toLocaleString()} W</strong>
+                              </span>
+                              <span>•</span>
+                              <span>
+                                Daily Energy: <strong style={{ color: '#059669' }}>{lineKWh.toFixed(2)} kWh/day</strong>
+                              </span>
+                              {eq.modelNumber && (
+                                <>
+                                  <span>•</span>
+                                  <span>Model: {eq.modelNumber}</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                            <button
+                              type="button"
+                              className="table-action-btn"
+                              title="Edit Full Details (Model, Photo, Notes)"
+                              onClick={() => handleEditEquip(eq)}
+                            >
+                              <Edit2 size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="table-action-btn"
+                              title="Remove Equipment"
+                              onClick={() => handleDeleteEquip(eq.id)}
+                              style={{ color: '#ef4444' }}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Card Bottom: Inline Live Editable Fields */}
+                        <div className="equip-inline-controls">
+                          {/* Quantity / Amount */}
+                          <div>
+                            <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: '#64748b', marginBottom: 4 }}>
+                              AMOUNT (UNITS)
+                            </label>
+                            <div className="equip-qty-stepper">
+                              <button
+                                type="button"
+                                onClick={() => handleStepEquipQty(eq.id, -1)}
+                                aria-label={`Decrease ${eq.name} quantity`}
+                              >
+                                -
+                              </button>
+                              <input
+                                type="number"
+                                min="1"
+                                value={eq.quantity}
+                                onChange={(e) =>
+                                  handleInlineEquipChange(
+                                    eq.id,
+                                    'quantity',
+                                    e.target.value === '' ? '' : Math.max(0, Number(e.target.value))
+                                  )
+                                }
+                                onBlur={() => handleNormalizeNumericEquip(eq.id, 'quantity', 1)}
+                                aria-label={`${eq.name} quantity`}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleStepEquipQty(eq.id, 1)}
+                                aria-label={`Increase ${eq.name} quantity`}
+                              >
+                                +
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Power (Watts) */}
+                          <div>
+                            <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: '#64748b', marginBottom: 4 }}>
+                              POWER (WATTS)
+                            </label>
+                            <div className="equip-compact-input-wrap">
+                              <input
+                                type="number"
+                                min="0"
+                                value={eq.watts}
+                                onChange={(e) =>
+                                  handleInlineEquipChange(
+                                    eq.id,
+                                    'watts',
+                                    e.target.value === '' ? '' : Math.max(0, Number(e.target.value))
+                                  )
+                                }
+                                onBlur={() => handleNormalizeNumericEquip(eq.id, 'watts', 0)}
+                                aria-label={`${eq.name} power in watts`}
+                              />
+                              <span>W</span>
+                            </div>
+                          </div>
+
+                          {/* Hours / Day */}
+                          <div>
+                            <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: '#64748b', marginBottom: 4 }}>
+                              HOURS / DAY
+                            </label>
+                            <div className="equip-compact-input-wrap">
+                              <input
+                                type="number"
+                                min="1"
+                                max="24"
+                                value={eq.hoursPerDay}
+                                onChange={(e) =>
+                                  handleInlineEquipChange(
+                                    eq.id,
+                                    'hoursPerDay',
+                                    e.target.value === '' ? '' : Math.min(24, Math.max(0, Number(e.target.value)))
+                                  )
+                                }
+                                onBlur={() => handleNormalizeNumericEquip(eq.id, 'hoursPerDay', 1, 24)}
+                                aria-label={`${eq.name} operating hours per day`}
+                              />
+                              <span>h</span>
+                            </div>
+                          </div>
+
+                          {/* Usage Time */}
+                          <div>
+                            <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: '#64748b', marginBottom: 4 }}>
+                              USAGE PERIOD
+                            </label>
+                            <select
+                              className="equip-compact-select"
+                              value={eq.usageTime}
+                              onChange={(e) => handleInlineEquipChange(eq.id, 'usageTime', e.target.value)}
+                              aria-label={`${eq.name} usage period`}
+                            >
+                              <option value="Day and Night">Day &amp; Night</option>
+                              <option value="Day only">Day only</option>
+                              <option value="Night only">Night only</option>
+                            </select>
+                          </div>
+
+                          {/* Priority */}
+                          <div>
+                            <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: '#64748b', marginBottom: 4 }}>
+                              PRIORITY
+                            </label>
+                            <select
+                              className="equip-compact-select"
+                              value={eq.priority}
+                              onChange={(e) => handleInlineEquipChange(eq.id, 'priority', e.target.value)}
+                              aria-label={`${eq.name} priority`}
+                            >
+                              <option value="Critical">Critical</option>
+                              <option value="Essential">Essential</option>
+                              <option value="Non-essential">Non-essential</option>
+                            </select>
+                          </div>
+
+                          {/* Condition / Status */}
+                          <div>
+                            <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: '#64748b', marginBottom: 4 }}>
+                              STATUS
+                            </label>
+                            <select
+                              className="equip-compact-select"
+                              value={eq.isWorking}
+                              onChange={(e) => handleInlineEquipChange(eq.id, 'isWorking', e.target.value)}
+                              aria-label={`${eq.name} working status`}
+                            >
+                              <option value="Yes">Working</option>
+                              <option value="Partially">Partially</option>
+                              <option value="No">Needs Repair</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 28 }}>
