@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import FacilitySidebar from './FacilitySidebar';
 import FacilityDashboard from './FacilityDashboard';
+import FacilityEquipment from './FacilityEquipment';
+import FacilityRequestEquipment from './FacilityRequestEquipment';
+import FacilityReportIssue from './FacilityReportIssue';
 import MyProfile from './MyProfile';
 import MyRequests from './MyRequests';
 import Documents from './Documents';
@@ -15,53 +18,105 @@ export default function FacilityPortalPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [selectedRequest, setSelectedRequest] = useState(null);
-  const [profileData, setProfileData] = useState(initialProfileData);
 
   // Synchronized Solcare Context
-  const { demands, notifications, registerDemand } = useSolcare();
+  const {
+    demands,
+    notifications,
+    registerDemand,
+    activeFacility,
+    gisEquipment,
+    gisRequests,
+    gisIssues,
+  } = useSolcare();
 
-  // Dynamically calculate horizontal metrics for this facility
-  const activeDemandsCount = demands.filter(
-    (d) => d.status !== 'Completed' && d.status !== 'Returned'
-  ).length;
+  const [profileOverrides, setProfileOverrides] = useState({});
 
-  const totalCapacityKwp = demands.reduce((acc, d) => {
-    const kw = parseFloat((d.capacity || d.requirement || '0').replace(/[^0-9.]/g, '')) || 0;
-    return acc + kw;
-  }, 0);
+  const profileData = activeFacility
+    ? {
+        facilityName: activeFacility.name,
+        facilityType: activeFacility.type,
+        region: activeFacility.region,
+        zone: `${activeFacility.zoneLabel} (${activeFacility.woredaLabel})`,
+        contactPerson: activeFacility.contactPerson,
+        phone: activeFacility.phone,
+        email: activeFacility.email,
+        bedCapacity: activeFacility.bedCapacity,
+        criticalDepartments: activeFacility.criticalDepartments,
+        energyInfrastructure: activeFacility.energyInfrastructure,
+        ...(profileOverrides[activeFacility.id] || {}),
+      }
+    : initialProfileData;
+
+  const setProfileData = (updater) => {
+    if (!activeFacility) return;
+    setProfileOverrides((prev) => {
+      const current = { ...profileData, ...(prev[activeFacility.id] || {}) };
+      const next = typeof updater === 'function' ? updater(current) : updater;
+      return { ...prev, [activeFacility.id]: next };
+    });
+  };
+
+  // Live metrics strictly for the currently selected demo facility
+  const myEquipment = gisEquipment.filter((eq) => eq.facilityId === activeFacility?.id);
+  const myRequests = gisRequests.filter((r) => r.facilityId === activeFacility?.id);
+  const myIssues = gisIssues.filter((i) => i.facilityId === activeFacility?.id);
+
+  const functionalCount = myEquipment.filter((e) => e.condition === 'Functional').length;
+  const issueCount = myEquipment.filter((e) => e.condition !== 'Functional').length;
+  const pendingReqCount = myRequests.filter((r) => r.status === 'Pending').length;
+  const openTicketCount = myIssues.filter((i) => i.issueStatus !== 'Resolved').length;
 
   const horizontalStats = [
     {
-      label: 'ACTIVE REQUESTS',
-      value: String(activeDemandsCount).padStart(2, '0'),
-      sub: `${demands.filter((d) => d.techAssessment === 'In Review' || d.status.includes('Verification')).length} under technical review`,
+      label: 'SOLAR EQUIPMENT',
+      value: String(myEquipment.length).padStart(2, '0'),
+      sub: `${functionalCount} functional`,
     },
     {
-      label: 'APPROVED CAPACITY',
-      value: `${totalCapacityKwp || 35}kWp`,
-      sub: 'Ready for supplier release',
+      label: 'NEEDS ATTENTION',
+      value: String(issueCount).padStart(2, '0'),
+      sub: 'Partial / non-func / abandoned',
     },
     {
-      label: 'DOCUMENTS',
-      value: '12',
-      sub: 'Synchronized with health bureau',
+      label: 'EQUIPMENT REQUESTS',
+      value: String(myRequests.length).padStart(2, '0'),
+      sub: `${pendingReqCount} pending review`,
     },
     {
-      label: 'CRITICAL LOAD',
-      value: '25kW',
-      sub: 'ICU, OR, laboratory protected',
+      label: 'OPEN ISSUES',
+      value: String(openTicketCount).padStart(2, '0'),
+      sub: 'Maintenance tickets',
     },
   ];
 
-  // Derive workflow activities from actual demands
-  const activities = demands.slice(0, 4).map((d) => ({
-    date: d.date?.slice(0, 6)?.toUpperCase() || 'RECENT',
-    title: `${d.facility}: ${d.requirement || d.summary}`,
-    desc: `Status: ${d.status} · Supply stage: ${d.supplyStage || 'Pending'}`,
-  }));
+  // Combine latest GIS requests, GIS issues, and legacy demands for the activity feed
+  const activities = [
+    ...myRequests.slice(0, 2).map((r) => ({
+      date: r.submittedDate.slice(5),
+      title: `Request ${r.id}: ${r.quantity}× ${r.equipmentName}`,
+      desc: `Status: ${r.status} · Priority: ${r.priority}`,
+    })),
+    ...myIssues.slice(0, 2).map((i) => ({
+      date: i.reportedDate.slice(5),
+      title: `Issue ${i.id}: ${i.equipmentName}`,
+      desc: `Condition: ${i.equipmentCondition} · Ticket: ${i.issueStatus}`,
+    })),
+    ...demands.slice(0, 1).map((d) => ({
+      date: d.date?.slice(0, 6)?.toUpperCase() || 'RECENT',
+      title: `Demand ${d.id}: ${d.requirement || d.summary}`,
+      desc: `Legacy demand status: ${d.status}`,
+    })),
+  ].slice(0, 4);
 
   const handleDemandSubmitted = (newDemandData) => {
-    registerDemand(newDemandData);
+    registerDemand({
+      ...newDemandData,
+      facility: activeFacility?.name || newDemandData.facility,
+      region: activeFacility?.region || newDemandData.region,
+      zone: activeFacility?.zoneLabel || newDemandData.zone,
+      woreda: activeFacility?.woredaLabel || newDemandData.woreda,
+    });
     setActiveTab('requests');
   };
 
@@ -79,8 +134,8 @@ export default function FacilityPortalPage() {
           <span>Menu</span>
         </button>
         <div className="mobile-brand-title">
-          <span>Facility Portal</span>
-          <span className="mobile-portal-badge">Facility</span>
+          <span>{activeFacility?.slotLabel || 'Facility Portal'}</span>
+          <span className="mobile-portal-badge">Demo</span>
         </div>
       </div>
 
@@ -109,6 +164,18 @@ export default function FacilityPortalPage() {
             activities={activities}
             onNavigate={setActiveTab}
           />
+        )}
+
+        {activeTab === 'equipment' && (
+          <FacilityEquipment onNavigate={setActiveTab} />
+        )}
+
+        {activeTab === 'request-equipment' && (
+          <FacilityRequestEquipment key={activeFacility?.id} onNavigate={setActiveTab} />
+        )}
+
+        {activeTab === 'report-issue' && (
+          <FacilityReportIssue key={activeFacility?.id} onNavigate={setActiveTab} />
         )}
 
         {activeTab === 'profile' && (

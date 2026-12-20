@@ -7,6 +7,7 @@ import TechnicalAssessments from './TechnicalAssessments';
 import Suppliers from './Suppliers';
 import Reports from './Reports';
 import Settings from './Settings';
+import GisMonitoring from './GisMonitoring';
 import DemandModal from './DemandModal';
 import FacilityDetailModal from './FacilityDetailModal';
 import SupplierDetailModal from './SupplierDetailModal';
@@ -66,6 +67,7 @@ export default function AdminPage() {
 
   const getBreadcrumb = () => {
     switch (activeTab) {
+      case 'gis': return 'ADMINISTRATION / GIS MONITORING';
       case 'facilities': return 'ADMINISTRATION / FACILITIES';
       case 'demands': return 'ADMINISTRATION / DEMANDS';
       case 'technical': return 'ADMINISTRATION / TECHNICAL ASSESSMENTS';
@@ -118,7 +120,9 @@ export default function AdminPage() {
         <header className="portal-topbar">
           <div className="topbar-left">
             <div className="breadcrumb">{getBreadcrumb()}</div>
-            <h1 className="portal-title">Admin Dashboard</h1>
+            <h1 className="portal-title">
+              {activeTab === 'gis' ? 'GIS / Distribution Monitoring' : 'Admin Dashboard'}
+            </h1>
           </div>
           <div className="topbar-right">
             <div className="user-profile-pill">
@@ -140,6 +144,10 @@ export default function AdminPage() {
             onExportCSV={handleExportCSV}
             onNavigateTab={setActiveTab}
           />
+        )}
+
+        {activeTab === 'gis' && (
+          <GisMonitoring />
         )}
 
         {activeTab === 'facilities' && (

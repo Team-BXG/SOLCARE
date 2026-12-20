@@ -10,6 +10,7 @@ import {
   BarChart3,
   Settings,
   ArrowRight,
+  MapPin,
   X,
 } from 'lucide-react';
 
@@ -21,6 +22,7 @@ export default function AdminSidebar({
 }) {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'gis', label: 'GIS / Distribution Monitoring', icon: MapPin },
     { id: 'facilities', label: 'Facilities', icon: Building2 },
     { id: 'demands', label: 'Demands', icon: FileSpreadsheet },
     { id: 'technical', label: 'Technical Assessments', icon: ClipboardCheck },
