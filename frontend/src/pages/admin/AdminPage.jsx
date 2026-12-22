@@ -3,14 +3,12 @@ import AdminSidebar from './AdminSidebar';
 import Dashboard from './Dashboard';
 import Facilities from './Facilities';
 import Demands from './Demands';
-import TechnicalAssessments from './TechnicalAssessments';
 import Suppliers from './Suppliers';
-import Reports from './Reports';
-import Settings from './Settings';
 import GisMonitoring from './GisMonitoring';
 import DemandModal from './DemandModal';
 import FacilityDetailModal from './FacilityDetailModal';
 import SupplierDetailModal from './SupplierDetailModal';
+import UnderConstruction from '../../components/UnderConstruction';
 import { useSolcare } from '../../context/SolcareContext';
 import { Menu } from 'lucide-react';
 
@@ -25,16 +23,6 @@ export default function AdminPage() {
 
   // Read live synchronized state from Context
   const { demands, facilities, suppliers, stats } = useSolcare();
-
-  // Dynamically compute technical assessment records from live demands
-  const technicalAssessments = demands.map((d) => ({
-    facility: d.facility,
-    status: d.techAssessment || 'Not Started',
-    techClass: d.techClass || 'not-started',
-    supplier: d.supplier || '—',
-    updated: d.updatedDate?.replace('Updated ', '') || d.date,
-    demand: d,
-  }));
 
   // Dynamically compute supplier breakdown from live demands
   const dynamicSuppliers = suppliers.map((sup) => {
@@ -166,9 +154,10 @@ export default function AdminPage() {
         )}
 
         {activeTab === 'technical' && (
-          <TechnicalAssessments
-            assessments={technicalAssessments}
-            onSelectAssessment={(dem) => setSelectedDemand(dem)}
+          <UnderConstruction
+            title="Technical Assessments"
+            subtitle="This page is currently under construction."
+            onBackToDashboard={() => setActiveTab('dashboard')}
           />
         )}
 
@@ -180,11 +169,19 @@ export default function AdminPage() {
         )}
 
         {activeTab === 'reports' && (
-          <Reports demands={demands} />
+          <UnderConstruction
+            title="Reports"
+            subtitle="This page is currently under construction."
+            onBackToDashboard={() => setActiveTab('dashboard')}
+          />
         )}
 
         {activeTab === 'settings' && (
-          <Settings />
+          <UnderConstruction
+            title="Settings"
+            subtitle="This page is currently under construction."
+            onBackToDashboard={() => setActiveTab('dashboard')}
+          />
         )}
       </main>
 

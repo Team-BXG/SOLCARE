@@ -3,13 +3,12 @@ import FacilitySidebar from './FacilitySidebar';
 import FacilityDashboard from './FacilityDashboard';
 import FacilityEquipment from './FacilityEquipment';
 import FacilityRequestEquipment from './FacilityRequestEquipment';
-import FacilityReportIssue from './FacilityReportIssue';
 import MyProfile from './MyProfile';
 import MyRequests from './MyRequests';
 import Documents from './Documents';
 import Notifications from './Notifications';
-import SubmitDemand from './SubmitDemand';
 import RequestModal from './RequestModal';
+import UnderConstruction from '../../components/UnderConstruction';
 import { initialProfileData, documentsList } from './mockData';
 import { useSolcare } from '../../context/SolcareContext';
 import { Menu } from 'lucide-react';
@@ -23,7 +22,6 @@ export default function FacilityPortalPage() {
   const {
     demands,
     notifications,
-    registerDemand,
     activeFacility,
     gisEquipment,
     gisRequests,
@@ -109,17 +107,6 @@ export default function FacilityPortalPage() {
     })),
   ].slice(0, 4);
 
-  const handleDemandSubmitted = (newDemandData) => {
-    registerDemand({
-      ...newDemandData,
-      facility: activeFacility?.name || newDemandData.facility,
-      region: activeFacility?.region || newDemandData.region,
-      zone: activeFacility?.zoneLabel || newDemandData.zone,
-      woreda: activeFacility?.woredaLabel || newDemandData.woreda,
-    });
-    setActiveTab('requests');
-  };
-
   return (
     <div className="portal-layout">
       {/* Mobile Top Bar */}
@@ -175,7 +162,11 @@ export default function FacilityPortalPage() {
         )}
 
         {activeTab === 'report-issue' && (
-          <FacilityReportIssue key={activeFacility?.id} onNavigate={setActiveTab} />
+          <UnderConstruction
+            title="Report Issue"
+            subtitle="This page is currently under construction."
+            onBackToDashboard={() => setActiveTab('dashboard')}
+          />
         )}
 
         {activeTab === 'profile' && (
@@ -186,9 +177,10 @@ export default function FacilityPortalPage() {
         )}
 
         {activeTab === 'submit' && (
-          <SubmitDemand
-            onNavigate={setActiveTab}
-            onDemandSubmitted={handleDemandSubmitted}
+          <UnderConstruction
+            title="Submit Demand"
+            subtitle="This page is currently under construction."
+            onBackToDashboard={() => setActiveTab('dashboard')}
           />
         )}
 
